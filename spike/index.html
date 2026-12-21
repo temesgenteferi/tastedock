@@ -1,0 +1,534 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Taste Board spike</title>
+<meta name="claude:search" content="A throwaway test bench for a reference-capture tool. You paste a screenshot or link, write a note and save it; then run checks for the tray icon, a global shortcut, a small always-on-top capture window, storage, asking Claude to group the references, and exporting Markdown, PNG, JSON and PDF. A checklist of pass or fail rows sits beside the capture box.">
+<script type="application/json" id="claude-artifacts-manifest">{"permissions":["overlay","shortcuts","notifications","menu-bar","full-access"]}</script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@300..700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0f1115);--ink:light-dark(#14161b,#f2f3f5);--mut:light-dark(#5d6470,#a3a9b4);--line:light-dark(#e3e5ea,#2a2e36);--card:light-dark(#f6f7f9,#171a20);--acc:#3b5bfd;--ok:light-dark(#127a43,#5fd39a);--bad:light-dark(#b42318,#ff8a80)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Hanken Grotesk",system-ui,sans-serif;overflow-x:clip}
+h1,h2,p{margin:0}
+button{font:inherit;font-size:15px;min-height:44px;padding:0 16px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--ink);cursor:pointer}
+button.pri{background:var(--acc);border-color:var(--acc);color:#fff;font-weight:600}
+button:disabled{opacity:.5;cursor:default}
+button:focus-visible,textarea:focus-visible,#zone:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+header{display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap;padding:14px max(4vw,16px);border-bottom:1px solid var(--line);app-region:drag}
+header button,header a{app-region:no-drag}
+header h1{font-size:20px;font-weight:700;letter-spacing:-.01em}
+#env{font-size:14px;color:var(--mut)}
+main{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);gap:24px;padding:24px max(4vw,16px);max-width:1240px;margin-inline:auto}
+@media(max-width:860px){main{grid-template-columns:minmax(0,1fr)}}
+h2{font-size:22px;font-weight:600;margin-bottom:12px;letter-spacing:-.01em}
+#zone{border:2px dashed var(--line);border-radius:12px;min-height:220px;display:grid;place-items:center;text-align:center;padding:16px;color:var(--mut);background:var(--card);cursor:text}
+#zone.has{border-style:solid;border-color:var(--acc);color:var(--ink)}
+#zone img{max-height:260px;border-radius:6px}
+textarea{width:100%;font:inherit;font-size:16px;margin-top:12px;padding:12px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--ink);min-height:84px;resize:vertical}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-top:12px}
+#msg{font-size:14px;color:var(--mut)}
+.checks{list-style:none;margin:0;padding:0;border-top:1px solid var(--line)}
+.checks li{display:grid;grid-template-columns:28px minmax(0,1fr) auto;gap:4px 12px;align-items:start;padding:12px 0;border-bottom:1px solid var(--line)}
+.checks b{font-weight:600}
+.checks .d{grid-column:2/4;font-size:14px;color:var(--mut);overflow-wrap:anywhere}
+.dot{width:20px;height:20px;border-radius:50%;border:2px solid var(--line);margin-top:3px}
+.dot.ok{background:var(--ok);border-color:var(--ok)}.dot.bad{background:var(--bad);border-color:var(--bad)}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
+.ref{background:var(--card);border:1px solid var(--line);border-radius:8px;overflow:hidden;font-size:14px}
+.ref img{width:100%;aspect-ratio:4/3;object-fit:cover;object-position:top;display:block}
+.ref p{padding:8px 10px}
+.ref .lk{color:var(--mut);overflow-wrap:anywhere}
+.full{grid-column:1/-1}
+#org h3{margin:16px 0 6px;font-size:18px}
+#org .hl{font-size:clamp(24px,3vw,34px);line-height:1.1;font-weight:300;letter-spacing:-.02em}
+#org li{margin:4px 0}
+#org .fl{color:var(--bad)}
+/* ---------- the Dock ---------- */
+[hidden]{display:none!important}
+html.dock,html.dock body{background:transparent;overflow:hidden;height:100%}
+html.dock #fullui{display:none}
+#dock{position:fixed;inset:0}
+#pill{position:absolute;min-height:0;padding:0;border:1px solid rgba(255,255,255,.55);background:rgba(20,22,27,.72);border-radius:99px;box-shadow:0 2px 10px rgba(0,0,0,.35);transition:width .15s,height .15s,background .15s;touch-action:none;cursor:grab}
+#pill::after{content:"";position:absolute;inset:0;margin:auto;width:4px;height:4px;border-radius:50%;background:var(--acc)}
+#pill:hover,#pill.over{background:rgba(20,22,27,.92)}
+.e-right #pill,.e-left #pill{width:8px;height:56px;top:50%;transform:translateY(-50%)}
+.e-right #pill{right:3px}.e-left #pill{left:3px}
+.e-top #pill,.e-bottom #pill{height:8px;width:56px;left:50%;transform:translateX(-50%)}
+.e-top #pill{top:3px}.e-bottom #pill{bottom:3px}
+.e-right #pill:hover,.e-left #pill:hover,.e-right #pill.over,.e-left #pill.over{width:16px;height:76px}
+.e-top #pill:hover,.e-bottom #pill:hover,.e-top #pill.over,.e-bottom #pill.over{height:16px;width:76px}
+#dock.dragging #pill{width:36px;height:36px;left:6px;top:6px;right:auto;bottom:auto;transform:none;cursor:grabbing}
+#badge{position:absolute;top:-6px;right:-6px;min-width:18px;height:18px;border-radius:9px;background:var(--acc);color:#fff;font-size:11px;line-height:18px;text-align:center;padding:0 4px}
+#panel{position:absolute;inset:4px;background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:14px;box-shadow:0 8px 30px rgba(0,0,0,.35);display:flex;flex-direction:column;gap:10px;padding:12px;overflow:hidden}
+#panel .ph{display:flex;gap:6px;align-items:center}
+#panel select,#panel input{font:inherit;font-size:16px;min-height:40px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--ink);padding:0 10px}
+#panel select{flex:1}
+#panel button{min-height:40px;padding:0 12px}
+#newrow{display:flex;gap:6px}#newrow input{flex:1}
+#pz{border:2px dashed var(--line);border-radius:10px;padding:14px;text-align:center;color:var(--mut);font-size:14px}
+#pz:focus{border-color:var(--acc);outline:none;color:var(--ink)}
+#cards{flex:1;overflow:auto;display:grid;gap:8px;align-content:start}
+.cd{display:grid;grid-template-columns:64px minmax(0,1fr) 32px;gap:8px;align-items:center;background:var(--card);border-radius:8px;padding:6px}
+.cd img{width:64px;height:48px;object-fit:cover;border-radius:4px}
+.cd .lk{width:64px;height:48px;display:grid;place-items:center;font-size:11px;color:var(--mut);border:1px solid var(--line);border-radius:4px}
+.cd input{width:100%;min-height:36px!important;font-size:14px!important}
+.cd button{min-height:32px!important;padding:0!important;border:0;background:none;color:var(--mut);font-size:18px}
+.pf{display:flex;gap:6px;justify-content:space-between;align-items:center}
+#dmsg{font-size:12px;color:var(--mut);min-height:16px}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<div id="dock" hidden>
+  <button id="pill" aria-label="Open Taste Board capture"><span id="badge" hidden></span></button>
+  <div id="panel" hidden>
+    <div class="ph"><select id="board" aria-label="Board"></select><button id="newb">New</button><button id="close" aria-label="Close">×</button></div>
+    <div id="newrow" hidden><input id="newname" placeholder="Board name" aria-label="New board name"><button id="mk">Add</button></div>
+    <div id="pz" tabindex="0">Press Ctrl+V to paste. Paste again to add more, or drop files here.</div>
+    <div id="cards"></div>
+    <div class="pf"><button id="clip">Paste last copied</button><button class="pri" id="saveall" disabled>Save</button></div>
+    <p id="dmsg"></p>
+  </div>
+</div>
+<div id="fullui">
+<header>
+  <div><h1>Taste Board · spike</h1><p id="env">Starting…</p></div>
+  <div class="row" style="margin:0">
+    <button id="setup" hidden>Set up tray and shortcut</button>
+    <button id="mode" class="pri" hidden>Try the Dock</button>
+    <button id="install" hidden>Install as app</button>
+  </div>
+</header>
+<main>
+  <section>
+    <h2>Capture</h2>
+    <div id="zone" tabindex="0" aria-label="Paste area: press Ctrl+V to paste a screenshot or link">Click here and press Ctrl+V to paste a screenshot or a link</div>
+    <textarea id="note" placeholder="I really like this because… let's use it for…"></textarea>
+    <div class="row"><button class="pri" id="save" disabled>Save reference</button><span id="msg"></span></div>
+  </section>
+  <section class="wide">
+    <h2>Checks</h2>
+    <ul class="checks" id="checks"></ul>
+    <div class="row">
+      <button id="org-btn">Organise with Claude</button>
+      <button id="md">Export MD</button><button id="png">Export PNG</button><button id="json">Export JSON</button><button id="pdf">Print PDF</button>
+      <button id="lim">Read limits</button>
+    </div>
+  </section>
+  <section class="full" id="org" hidden></section>
+  <section class="full">
+    <h2 id="refs-h">Saved references</h2>
+    <div class="grid" id="refs"></div>
+  </section>
+</main>
+</div>
+<script type="module">const h=self.claude?.hot,$=i=>document.getElementById(i),v=e=>/checkbox|radio/.test(e.type)?e.checked:e.value,was={},t={},L=new Promise(r=>addEventListener('DOMContentLoaded',r)).then(()=>document.querySelectorAll('input,textarea,select').forEach(e=>{if(/^[cr]|-o/.test(e.type)||!/[^a-z](file|select-m.*|pass(wd|words?|code|phrase|port)?|pwd|[a-z]*(secret|token)|(api|private)[\W_]*keys?|cc(n.*)?|(credit|debit)?card(n.*)?|cv[vc]|security[\W_]*(code|num.*)|ssn|iban|pin(code)?|t?otp|(account|routing)[\W_]*n(um(ber)?|o)|one-time)[^a-z]/i.test(['',e.type,e.id,e.name,e.autocomplete,e.ariaLabel,e.placeholder,e.labels?.[0]?.textContent,''].join().replace(/[A-Z]+/g,c=>' '+c)))was[e.id]=v(e)}));let n=0;for(const x of['keydown','pointerdown'])addEventListener(x,e=>e.isTrusted&&(n=0),true);addEventListener('input',e=>{t[e.target.id]=1;h?.snapshot(()=>({_:Object.keys(t).filter(i=>i in was&&$(i)).map(i=>[i,was[i],v($(i))]),n:n+1}))},true);h?.ready(async d=>{await L;if((n=d.n|0)<9)d._?.forEach(([i,a,b])=>{const e=$(i),c=e&&v(e);if(e&&was[i]===a&&c!==b)if(b===!!b)e.click();else if(e.value=b,e.value!==b)e.value=c;else for(const x of['input','change'])e.dispatchEvent(new Event(x,{bubbles:true}))})})</script>
+<script>
+{
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const CHECKS=[
+ ["desktop","Tray icon and global shortcut (Alt+Shift+T)"],
+ ["overlay","Small always-on-top capture window"],
+ ["paste","Paste a screenshot or link"],
+ ["save","Save image to assets and record to db"],
+ ["persist","Saved references come back after a restart"],
+ ["organise","Claude groups references from images and notes"],
+ ["export","Export MD, PNG, JSON, PDF"],
+ ["limits","Storage and Claude limits"],
+ ["dock-window","Dock: see-through pill window on the screen edge"],
+ ["dock-drag","Dock: drag and snap to any edge"],
+ ["dock-open","Dock: click opens the panel, ready to paste"],
+ ["dock-batch","Dock: several pastes saved together"],
+ ["dock-drop","Dock: drop a file or link onto the pill"],
+ ["clip","Dock: one-click paste of what you copied"]];
+const R={};
+let db=null,assets=null,sample=null,dl=null,desk=null,refs=[],pending={},loadAt=Date.now(),persistDone=false,lastOrg=null;
+const mem={};
+const store={get:k=>{try{return localStorage.getItem(k)}catch{return mem[k]??null}},set:(k,v)=>{try{localStorage.setItem(k,v)}catch{mem[k]=v}}};
+const mode=store.get("tb-mode")==="dock"?"dock":"full";
+const BOARD_URL="https://claude.ai/artifact/QHcmojjCjaMAXUgdHQ29eS";
+const DOCK_OPTS={frame:false,transparent:true,alwaysOnTop:true,hasShadow:false,resizable:false,minimizable:false,maximizable:false,fullscreenable:false,dragHeight:0,width:40,height:96};
+const FULL_OPTS={width:1120,height:780};
+if(mode==="dock"){document.documentElement.classList.add("dock");$("dock").hidden=false}
+
+function renderChecks(){
+ $("checks").innerHTML=CHECKS.map(([k,label])=>{const r=R[k];return `<li><span class="dot ${r?(r.ok?"ok":"bad"):""}"></span><b>${esc(label)}</b><span>${r?(r.ok?"Pass":"Fail"):"Not run"}</span>${r?`<span class="d">${esc(r.detail)}</span>`:""}</li>`}).join("");
+}
+function mark(k,ok,detail){
+ R[k]={ok,detail:String(detail).slice(0,600)};renderChecks();
+ db?.doc("spike/"+k).set({ok,detail:R[k].detail,at:Date.now(),mode}).catch(()=>{});
+}
+function msg(t){$("msg").textContent=t}
+renderChecks();
+
+/* ---------- icons ---------- */
+function drawIcon(size,tray){
+ const c=document.createElement("canvas");c.width=c.height=size;const x=c.getContext("2d"),s=size/256;
+ if(!tray){x.fillStyle="#14161b";x.beginPath();x.roundRect(0,0,256*s,256*s,56*s);x.fill()}
+ const cards=tray?[["#000",40,70,120,150],["#000",96,36,120,150]]:[["#3b5bfd",44,78,112,140],["#ffffff",100,40,112,140]];
+ for(const[col,cx,cy,w,hh]of cards){x.fillStyle=col;x.beginPath();x.roundRect(cx*s,cy*s,w*s,hh*s,16*s);x.fill()}
+ if(tray){x.globalCompositeOperation="destination-out";x.beginPath();x.roundRect(112*s,52*s,88*s,118*s,8*s);x.fill()}
+ return c.toDataURL("image/png");
+}
+
+/* ---------- desktop ---------- */
+const PERMS=["shortcuts","menu-bar","overlay","notifications"];
+async function showCapture(){
+ if(mode==="dock"){openPanel();return}
+ try{await desk.window.show()}catch(e){}
+ $("zone").focus();
+}
+async function setupDesktop(){
+ const done=[],fail=[];
+ try{
+  const ok=await desk.globalShortcut.register("Alt+Shift+T",showCapture);
+  (ok?done:fail).push(ok?"shortcut registered":"shortcut not registered (in use?)");
+ }catch(e){fail.push("shortcut: "+e.message)}
+ try{
+  await desk.tray.set({icon:drawIcon(64,true),toolTip:"Quick capture: Alt+Shift+T",menu:[{label:"Quick capture",click:showCapture},{label:"Show window",click:()=>desk.window.show()}]});
+  done.push("tray icon set");
+ }catch(e){fail.push("tray: "+e.message)}
+ mark("desktop",!fail.length,[...done,...fail].join("; ")+". Press Alt+Shift+T from another app to test.");
+}
+async function initDesktop(){
+ desk=await claude.use("desktop");
+ if(!desk?.window){
+  const st=await desk?.install?.state().catch(()=>"unavailable");
+  $("env").textContent="In the browser: desktop checks need the installed app.";
+  if(st==="available"||(st==="installed"&&desk.install.open)){
+   const b=$("install");b.hidden=false;b.textContent=st==="installed"?"Open app":"Install as app";
+   b.onclick=()=>desk.install[st==="installed"?"open":"request"]().then(r=>msg("Install: "+r),e=>msg(e.message));
+  }
+  return;
+ }
+ desk.app.dock.setIcon(drawIcon(256)).catch(()=>{});
+ if(mode==="dock"){initDock();return}
+ $("env").textContent="Desktop app · full window";
+ const r=await desk.window.setOptions(FULL_OPTS).catch(e=>({err:e.message}));
+ if(r?.err)msg("Window options: "+r.err);
+ const m=$("mode");m.hidden=false;
+ m.onclick=async()=>{
+  const p=await desk.permissions.request(["overlay","shortcuts","menu-bar"]).catch(e=>({overlay:e.message}));
+  if(p.overlay!=="granted"){mark("dock-window",false,"overlay permission: "+p.overlay);return}
+  store.set("tb-mode","dock");
+  await desk.window.setOptions(DOCK_OPTS).catch(e=>{mark("dock-window",false,"setOptions: "+e.message);store.set("tb-mode","full")});
+ };
+ const st=await desk.permissions.state().catch(()=>({}));
+ if(st.shortcuts==="granted"&&st["menu-bar"]==="granted")setupDesktop();
+ else{const b=$("setup");b.hidden=false;b.onclick=async()=>{const p=await desk.permissions.request(PERMS).catch(e=>null);if(!p){mark("desktop",false,"permission request failed");return}b.hidden=true;setupDesktop()}}
+}
+
+/* ---------- paste ---------- */
+const zone=$("zone");
+zone.onclick=()=>zone.focus();
+document.addEventListener("paste",e=>{
+ if(mode==="dock"){if(e.target.tagName==="INPUT")return;e.preventDefault();if(addItems(e.clipboardData)&&!expanded)openPanel();return}
+ if(e.target===$("note"))return;
+ const items=[...(e.clipboardData?.items||[])];
+ const img=items.find(i=>i.kind==="file"&&i.type.startsWith("image/"));
+ const txt=e.clipboardData?.getData("text/plain")?.trim()||"";
+ if(!img&&!txt)return;
+ e.preventDefault();
+ pending={};
+ if(img){pending.blob=img.getAsFile();const u=URL.createObjectURL(pending.blob);zone.innerHTML=`<img alt="Pasted image preview" src="${u}">`;}
+ if(/^https?:\/\/\S+$/i.test(txt)){pending.url=txt;if(!img)zone.textContent="Link: "+txt}
+ else if(txt&&!img){zone.textContent="Pasted text (not a link): "+txt.slice(0,120)}
+ zone.classList.add("has");$("save").disabled=!(pending.blob||pending.url);
+ mark("paste",!!(pending.blob||pending.url),pending.blob?`image ${pending.blob.type}, ${Math.round(pending.blob.size/1024)} KB`:pending.url?"link "+pending.url:"text only, no image or link");
+ $("note").focus();
+});
+
+/* ---------- save ---------- */
+async function shrink(blob){
+ const bmp=await createImageBitmap(blob);const sc=Math.min(1,1600/bmp.width);
+ const c=document.createElement("canvas");c.width=Math.round(bmp.width*sc);c.height=Math.round(bmp.height*sc);
+ c.getContext("2d").drawImage(bmp,0,0,c.width,c.height);
+ return await new Promise(r=>c.toBlob(b=>r(b),"image/webp",.85))||blob;
+}
+$("save").onclick=async()=>{
+ if(!db){msg("Storage isn't available in this view.");return}
+ $("save").disabled=true;msg("Saving…");const t0=performance.now();
+ try{
+  let assetId="",kb=0;
+  if(pending.blob){if(!assets)throw new Error("assets unavailable");const b=await shrink(pending.blob);kb=Math.round(b.size/1024);const a=await assets.upload(b);assetId=a.id}
+  const id="r"+Date.now().toString(36)+Math.random().toString(36).slice(2,6);
+  const note=$("note").value.trim();
+  await db.collection("refs").doc(id).set({id,assetId,link:pending.url||"",note,createdAt:Date.now()});
+  mark("save",true,`saved in ${Math.round(performance.now()-t0)} ms${assetId?`, image ${kb} KB after resize`:""}`);
+  pending={};zone.textContent="Saved. Paste the next one.";zone.classList.remove("has");$("note").value="";msg("Saved.");
+  if(desk?.window&&mode==="compact")desk.window.hide().catch(()=>{});
+ }catch(e){mark("save",false,e.message||e.code);msg("Couldn't save: "+(e.message||e.code));$("save").disabled=false}
+};
+
+/* ---------- refs ---------- */
+function renderRefs(){
+ $("refs-h").textContent=`Saved references (${refs.length})`;
+ $("refs").innerHTML=refs.map(r=>`<article class="ref">${r.assetId?`<img loading="lazy" alt="Saved reference" src="/_blob/${encodeURIComponent(r.assetId)}">`:""}<p>${esc(r.note||"No note")}${r.link?`<br><span class="lk">${esc(r.link)}</span>`:""}</p></article>`).join("")||`<p style="color:var(--mut)">Nothing saved yet.</p>`;
+}
+async function initStore(){
+ [db,assets]=await Promise.all([claude.use("db"),claude.use("assets")]);
+ if(!db){$("refs-h").textContent="Saved references (storage unavailable here)";return}
+ const tm=setTimeout(()=>$("refs-h").textContent="Saved references (can't reach storage yet)",10000);
+ db.collection("refs").orderBy("createdAt","desc").limit(200).onSnapshot(s=>{
+  refs=s.docs.map(d=>d.data());renderRefs();
+  if(!s.metadata.fromCache){clearTimeout(tm);
+   const old=refs.filter(r=>r.createdAt<loadAt-5000);
+   if(!persistDone&&old.length){persistDone=true;mark("persist",true,`${old.length} reference(s) saved earlier loaded from db; newest from ${new Date(old[0].createdAt).toLocaleString()}`)}
+  }
+ },e=>{clearTimeout(tm);$("refs-h").textContent="Saved references (error: "+e.code+")"});
+}
+
+/* ---------- organise ---------- */
+$("org-btn").onclick=async()=>{
+ const out=$("org");out.hidden=false;
+ if(!sample){out.textContent="Asking Claude isn't available in this view.";return}
+ const picked=refs.slice(0,12);
+ if(picked.length<2){out.textContent="Save at least two references first.";return}
+ out.textContent="Reading images…";const t0=performance.now();
+ let blobs=[],imgNote="";
+ try{
+  const lim=await sample.limits();const max=lim.images?.maxCount||0;
+  const withImg=picked.filter(r=>r.assetId).slice(0,max);
+  blobs=await Promise.all(withImg.map(r=>fetch("/_blob/"+encodeURIComponent(r.assetId)).then(x=>{if(!x.ok)throw new Error("HTTP "+x.status);return x.blob()})));
+  imgNote=`${blobs.length} image(s) sent (max ${max})`;
+  var order=withImg.concat(picked.filter(r=>!withImg.includes(r)));
+ }catch(e){imgNote="couldn't read stored images ("+e.message+"); text only";blobs=[];var order=picked}
+ const list=order.map((r,i)=>`${i+1}. ${i<blobs.length?"[image "+(i+1)+"] ":""}${r.link?"link: "+r.link+" · ":""}note: "${(r.note||"").slice(0,400)}"`).join("\n");
+ const prompt=`You organise a designer's taste board. Below are references they saved, numbered. ${blobs.length?`The first ${blobs.length} come with images, attached in the same order.`:""} Each has the designer's raw note.
+Group them by what each is for (for example hero, navigation, motion, typography, colour, layout, tone). For each reference write one sentence on how the designer could use it, keeping their meaning. Add a short flag only if the note is unclear or missing. Then write a headline for the overall feel (under 8 words).
+Reply with only JSON: {"headline":string,"groups":[{"name":string,"why":string,"items":[{"n":number,"use":string,"flag":string}]}]}
+
+${list}`;
+ out.textContent="Thinking… (this can take up to a minute)";
+ try{
+  const res=await sample.json(prompt,blobs.length?{images:blobs}:{});
+  lastOrg=res;const sec=((performance.now()-t0)/1000).toFixed(1);
+  out.innerHTML=`<h2>Organised</h2><p class="hl">${esc(res.headline)}</p>`+(res.groups||[]).map(g=>`<h3>${esc(g.name)}</h3><p style="color:var(--mut)">${esc(g.why)}</p><ul>${(g.items||[]).map(it=>{const r=order[(+it.n||0)-1];return `<li><b>${esc(it.n)}.</b> ${esc(it.use)} ${it.flag?`<span class="fl">· ${esc(it.flag)}</span>`:""}<br><small style="color:var(--mut)">Your note: ${esc(r?.note||"")}</small></li>`}).join("")}</ul>`).join("");
+  mark("organise",true,`${(res.groups||[]).length} groups from ${order.length} refs in ${sec}s; ${imgNote}`);
+ }catch(e){out.textContent="Organise failed: "+(e.code||e.message);mark("organise",false,(e.code||"")+" "+(e.message||"")+"; "+imgNote)}
+};
+
+/* ---------- export ---------- */
+const exp={};
+function expMark(k,ok,d){exp[k]=ok?"ok":"fail ("+d+")";mark("export",Object.values(exp).every(v=>v==="ok"),Object.entries(exp).map(([a,b])=>a+": "+b).join("; "))}
+async function save(name,data,k){
+ if(!dl){expMark(k,false,"downloads unavailable");return}
+ try{const r=await dl.save({filename:name,data});expMark(k,true)}catch(e){expMark(k,false,e.code)}
+}
+function boardMd(){
+ let md=`# Taste Board (spike export)\n\n`;
+ if(lastOrg)md+=`## ${lastOrg.headline}\n\n`;
+ md+=refs.map((r,i)=>`### Reference ${i+1}\n\n> ${r.note||"(no note)"}\n\n${r.link?"Link: "+r.link+"\n\n":""}`).join("");
+ const links=refs.filter(r=>r.link);
+ if(links.length)md+=`## Link catalog\n\nThis catalog lists every site this board draws from. Each entry is a reference the designer saved, with their note.\n\n`+links.map(r=>`- ${r.link} — ${r.note||""}`).join("\n")+"\n";
+ return md;
+}
+$("md").onclick=()=>save("taste-board-spike.md",boardMd(),"md");
+$("json").onclick=()=>save("taste-board.json",JSON.stringify({schema:"taste-board/0",exportedAt:new Date().toISOString(),refs,organised:lastOrg},null,2),"json");
+$("png").onclick=async()=>{
+ try{
+  const imgs=refs.filter(r=>r.assetId).slice(0,6);const W=1600,cell=W/3,H=180+Math.ceil(Math.max(imgs.length,1)/3)*cell*.75;
+  const c=document.createElement("canvas");c.width=W;c.height=H;const x=c.getContext("2d");
+  x.fillStyle="#ffffff";x.fillRect(0,0,W,H);x.fillStyle="#14161b";x.font="300 64px 'Hanken Grotesk', sans-serif";x.fillText(lastOrg?.headline||"Taste Board",48,110);
+  for(let i=0;i<imgs.length;i++){const b=await fetch("/_blob/"+encodeURIComponent(imgs[i].assetId)).then(r=>r.blob());const bm=await createImageBitmap(b);const cx=(i%3)*cell+12,cy=180+Math.floor(i/3)*cell*.75+12,w=cell-24,hh=cell*.75-24;const sc=Math.max(w/bm.width,hh/bm.height);x.save();x.beginPath();x.rect(cx,cy,w,hh);x.clip();x.drawImage(bm,cx,cy,bm.width*sc,bm.height*sc);x.restore()}
+  const blob=await new Promise(r=>c.toBlob(r,"image/png"));save("taste-board-spike.png",blob,"png");
+ }catch(e){expMark("png",false,e.message)}
+};
+$("pdf").onclick=async()=>{
+ if(!desk?.window){expMark("pdf",false,"print only works in the installed app");return}
+ try{const ok=await desk.window.print();expMark("pdf",ok,ok?"":"not printed")}catch(e){expMark("pdf",false,e.message)}
+};
+
+/* ---------- limits ---------- */
+$("lim").onclick=async()=>{
+ const parts=[];
+ try{const l=await sample?.limits();parts.push(l?`Claude: prompt ${Math.round(l.maxPromptBytes/1024)} KB, images ${l.images?l.images.maxCount+" per call, "+Math.round(l.images.maxInputBytes/1048576)+" MB each":"none"}, tiers ${(l.modelTiers||["default","complex","quick"]).join("/")}`:"Claude: unavailable")}catch(e){parts.push("Claude limits: "+(e.code||e.message))}
+ try{const a=await assets?.list();parts.push(a?`assets: ${a.assets.length} files, usage ${JSON.stringify(a.usage)}`:"assets: unavailable")}catch(e){parts.push("assets: "+(e.code||e.message))}
+ parts.push(`db: ${refs.length} references (db cap 100 MB / 25,000 docs)`);
+ mark("limits",true,parts.join("; "));
+};
+
+/* ---------- the Dock ---------- */
+let dock={edge:"right",t:.5,disp:null},displays=[],expanded=false,pend=[],boards=[],busy=false;
+try{Object.assign(dock,JSON.parse(store.get("tb-dock")||"{}"))}catch{}
+const logged=new Set();
+function markD(k,ok,d){if(logged.has(k+ok))return;logged.add(k+ok);mark(k,ok,d)}
+function dmsg(t){$("dmsg").textContent=t}
+const clamp=(v,a,b)=>Math.min(Math.max(v,a),b);
+function curDisp(){return displays.find(d=>d.id===dock.disp)||displays[0]}
+function pillRect(){
+ const wa=curDisp().workArea,v=dock.edge==="left"||dock.edge==="right",W=v?40:96,H=v?96:40;let x,y;
+ if(v){y=wa.y+dock.t*(wa.height-H);x=dock.edge==="left"?wa.x:wa.x+wa.width-W}
+ else{x=wa.x+dock.t*(wa.width-W);y=dock.edge==="top"?wa.y:wa.y+wa.height-H}
+ return{x:Math.round(x),y:Math.round(y),width:W,height:H};
+}
+function panelRect(){
+ const p=pillRect(),wa=curDisp().workArea,W=360,H=480,cx=p.x+p.width/2,cy=p.y+p.height/2;let x,y;
+ if(dock.edge==="right"){x=wa.x+wa.width-W;y=cy-H/2}else if(dock.edge==="left"){x=wa.x;y=cy-H/2}
+ else if(dock.edge==="top"){y=wa.y;x=cx-W/2}else{y=wa.y+wa.height-H;x=cx-W/2}
+ return{x:Math.round(clamp(x,wa.x,wa.x+wa.width-W)),y:Math.round(clamp(y,wa.y,wa.y+wa.height-H)),width:W,height:H};
+}
+let inflight=null,queued=null;
+function bounds(r){
+ queued=r;if(inflight)return inflight;
+ inflight=(async()=>{while(queued){const q=queued;queued=null;await desk.window.setBounds(q).catch(e=>dmsg("Move: "+e.message))}inflight=null})();
+ return inflight;
+}
+function layout(){$("dock").className="e-"+dock.edge;$("panel").hidden=!expanded;$("pill").hidden=expanded}
+function badge(){const b=$("badge");b.hidden=!pend.length;b.textContent=pend.length}
+async function openPanel(){
+ if(!displays.length)return;
+ expanded=true;layout();await bounds(panelRect());
+ await desk.window.show().catch(()=>{});
+ setTimeout(()=>{$("pz").focus();const f=document.hasFocus();markD("dock-open",f,f?"panel opened and the window has keyboard focus":"panel opened but the window has no focus: paste needs one more click")},150);
+}
+async function collapse(){if(!expanded)return;expanded=false;layout();badge();await bounds(pillRect())}
+async function initDock(){
+ const r=await desk.window.setOptions(DOCK_OPTS).catch(e=>({err:e.message}));
+ if(r?.err){markD("dock-window",false,"setOptions: "+r.err);store.set("tb-mode","full");return}
+ try{displays=await desk.screen.getAllDisplays()}catch(e){markD("dock-window",false,"screen: "+e.message);return}
+ if(!dock.disp)dock.disp=displays[0].id;
+ layout();await bounds(pillRect());
+ setTimeout(async()=>{const b=await desk.window.getBounds().catch(()=>null);const want=pillRect();markD("dock-window",!!b&&b.width<=want.width+4&&b.height<=want.height+4,`window ${b?b.width+"×"+b.height+" at "+b.x+","+b.y:"?"} (wanted ${want.width}×${want.height}); ${displays.length} display(s). Check: no box around the pill, it stays above other windows.`)},400);
+ const p=await desk.permissions.state().catch(()=>({}));
+ if(p.shortcuts==="granted")desk.globalShortcut.register("Alt+Shift+T",openPanel).catch(()=>{});
+ let hidden=false;
+ const trayMenu=()=>[{label:"Open capture",click:openPanel},{label:hidden?"Show the Dock":"Hide the Dock",click:toggleHide},{label:"Open board in Claude",href:BOARD_URL},{label:"Checks window",click:toFull}];
+ async function toggleHide(){hidden=!hidden;if(hidden)await desk.window.hide().catch(()=>{});else await desk.window.show().catch(()=>{});setTray()}
+ function setTray(){if(p["menu-bar"]==="granted")desk.tray.set({icon:drawIcon(64,true),toolTip:"Taste Board: click the pill or press Alt+Shift+T",menu:trayMenu()}).catch(()=>{})}
+ setTray();
+ initBoards();
+}
+async function toFull(){store.set("tb-mode","full");await desk.window.setOptions(FULL_OPTS).catch(e=>dmsg(e.message))}
+
+/* drag and snap */
+let drag=null;
+const pill=$("pill");
+pill.onpointerdown=e=>{pill.setPointerCapture(e.pointerId);drag={sx:e.screenX,sy:e.screenY,moved:false}};
+pill.onpointermove=e=>{
+ if(!drag)return;
+ if(!drag.moved&&Math.hypot(e.screenX-drag.sx,e.screenY-drag.sy)<5)return;
+ drag.moved=true;$("dock").classList.add("dragging");
+ bounds({x:Math.round(e.screenX-24),y:Math.round(e.screenY-24),width:48,height:48});
+};
+pill.onpointercancel=()=>{drag=null;$("dock").classList.remove("dragging");bounds(pillRect())};
+pill.onpointerup=async e=>{
+ const d=drag;drag=null;$("dock").classList.remove("dragging");
+ if(!d)return;
+ if(!d.moved){openPanel();return}
+ const pt={x:e.screenX,y:e.screenY};
+ try{displays=await desk.screen.getAllDisplays()}catch{}
+ const disp=displays.find(s=>pt.x>=s.bounds.x&&pt.x<s.bounds.x+s.bounds.width&&pt.y>=s.bounds.y&&pt.y<s.bounds.y+s.bounds.height)||curDisp(),wa=disp.workArea;
+ const dist={left:pt.x-wa.x,right:wa.x+wa.width-pt.x,top:pt.y-wa.y,bottom:wa.y+wa.height-pt.y};
+ const edge=Object.entries(dist).sort((a,b)=>a[1]-b[1])[0][0],v=edge==="left"||edge==="right";
+ dock={edge,t:clamp(v?(pt.y-wa.y)/wa.height:(pt.x-wa.x)/wa.width,0,1),disp:disp.id};
+ store.set("tb-dock",JSON.stringify(dock));
+ layout();await bounds(pillRect());
+ markD("dock-drag",true,`snapped to the ${edge} edge of display ${disp.label||disp.id} (${displays.length} display(s))`);
+};
+pill.onkeydown=e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();openPanel()}};
+
+/* items: paste, drop */
+function addItems(dt){
+ if(!dt)return 0;let n=0;
+ const files=[...(dt.files||[])].filter(f=>f.type.startsWith("image/"));
+ if(files.length)files.forEach(f=>{pend.push({blob:f,note:""});n++});
+ else for(const it of dt.items||[])if(it.kind==="file"&&it.type.startsWith("image/")){const f=it.getAsFile();if(f){pend.push({blob:f,note:""});n++}}
+ const txt=(dt.getData("text/uri-list")||dt.getData("text/plain")||"").trim().split(/\s+/)[0]||"";
+ if(/^https?:\/\/\S+$/i.test(txt)){if(n)pend[pend.length-1].link=txt;else{pend.push({link:txt,note:""});n++}}
+ if(n)renderCards();
+ return n;
+}
+function renderCards(){
+ $("cards").innerHTML=pend.map((p,i)=>{if(p.blob&&!p.u)p.u=URL.createObjectURL(p.blob);return `<div class="cd">${p.u?`<img alt="" src="${p.u}">`:`<span class="lk">Link</span>`}<div><input data-i="${i}" placeholder="Why you like it" value="${esc(p.note)}" aria-label="Note for item ${i+1}">${p.link?`<small style="color:var(--mut);overflow-wrap:anywhere">${esc(p.link)}</small>`:""}</div><button data-x="${i}" aria-label="Remove item ${i+1}">×</button></div>`}).join("");
+ $("saveall").disabled=!pend.length;$("saveall").textContent=pend.length>1?`Save ${pend.length}`:"Save";badge();
+ const last=$("cards").querySelector(`input[data-i="${pend.length-1}"]`);if(last)last.focus();
+}
+$("cards").addEventListener("input",e=>{const i=e.target.dataset.i;if(i!=null)pend[i].note=e.target.value});
+$("cards").addEventListener("click",e=>{const i=e.target.dataset.x;if(i!=null){pend.splice(+i,1);renderCards();$("pz").focus()}});
+$("cards").addEventListener("keydown",e=>{if(e.key==="Enter"&&e.target.tagName==="INPUT"){e.preventDefault();saveAll()}});
+addEventListener("dragover",e=>{if(mode!=="dock")return;e.preventDefault();pill.classList.add("over")});
+addEventListener("dragleave",()=>pill.classList.remove("over"));
+addEventListener("drop",e=>{if(mode!=="dock")return;e.preventDefault();pill.classList.remove("over");const n=addItems(e.dataTransfer);markD("dock-drop",n>0,n?`${n} item(s) dropped`:"drop had no image or link");if(n&&!expanded)openPanel()});
+addEventListener("keydown",e=>{if(mode==="dock"&&e.key==="Escape")collapse()});
+addEventListener("blur",()=>{if(mode!=="dock")return;setTimeout(()=>{if(expanded&&!busy&&!document.hasFocus())collapse()},200)});
+$("close").onclick=collapse;
+$("pz").onclick=()=>$("pz").focus();
+
+/* boards */
+async function initBoards(){
+ if(!db)db=await claude.use("db");
+ if(!assets)assets=await claude.use("assets");
+ if(!db){dmsg("Storage isn't available.");return}
+ db.collection("boards").orderBy("createdAt","desc").onSnapshot(s=>{
+  boards=s.docs.map(d=>d.data());const last=store.get("tb-board");
+  $("board").innerHTML=boards.map(b=>`<option value="${esc(b.id)}"${b.id===last?" selected":""}>${esc(b.name)}</option>`).join("")||`<option value="inbox">Inbox</option>`;
+  // no boards yet: the first save goes to an Inbox board, made on the fly
+ },e=>dmsg("Boards: "+e.code));
+}
+$("board").onchange=()=>store.set("tb-board",$("board").value);
+$("newb").onclick=()=>{$("newrow").hidden=!$("newrow").hidden;if(!$("newrow").hidden)$("newname").focus()};
+async function makeBoard(){
+ const name=$("newname").value.trim();if(!name)return;
+ const id="b"+Date.now().toString(36);
+ try{await db.collection("boards").doc(id).set({id,name,createdAt:Date.now()});store.set("tb-board",id);$("newname").value="";$("newrow").hidden=true;$("pz").focus()}catch(e){dmsg("Couldn't add the board: "+(e.message||e.code))}
+}
+$("mk").onclick=makeBoard;
+$("newname").onkeydown=e=>{if(e.key==="Enter"){e.preventDefault();makeBoard()}};
+
+/* save all */
+async function saveAll(){
+ if(!pend.length||busy)return;
+ const bid=$("board").value||"inbox";
+ if(bid==="inbox"&&!boards.some(b=>b.id==="inbox"))await db.collection("boards").doc("inbox").set({id:"inbox",name:"Inbox",createdAt:Date.now()}).catch(()=>{});
+ busy=true;$("saveall").disabled=true;dmsg("Saving…");const t0=performance.now(),n=pend.length;
+ try{
+  for(let i=0;i<pend.length;i++){
+   const p=pend[i];let assetId="";
+   if(p.blob){const a=await assets.upload(await shrink(p.blob));assetId=a.id}
+   const id="r"+Date.now().toString(36)+Math.random().toString(36).slice(2,6);
+   await db.collection("refs").doc(id).set({id,assetId,link:p.link||"",note:p.note.trim(),boardId:bid,createdAt:Date.now()});
+  }
+  markD("dock-batch",true,`${n} item(s) saved in ${Math.round(performance.now()-t0)} ms`);
+  pend.forEach(p=>p.u&&URL.revokeObjectURL(p.u));pend=[];renderCards();dmsg("Saved "+n+".");busy=false;collapse();
+ }catch(e){markD("dock-batch",false,e.message||e.code);dmsg("Couldn't save: "+(e.message||e.code));busy=false;$("saveall").disabled=false}
+}
+$("saveall").onclick=saveAll;
+
+/* one-click paste through PowerShell (experiment, needs full access) */
+$("clip").onclick=async()=>{
+ busy=true;dmsg("Reading the clipboard…");const t0=performance.now();
+ try{
+  const st=await desk.permissions.request(["full-access"]);
+  if(st["full-access"]!=="granted")throw new Error("full access is "+st["full-access"]);
+  const cmd=`powershell -NoProfile -STA -Command "Add-Type -AssemblyName System.Drawing; $i=Get-Clipboard -Format Image; if($i){$p=Join-Path $env:TEMP 'tb-clip.png'; $i.Save($p,[System.Drawing.Imaging.ImageFormat]::Png); 'IMG:'+$p} else {'TXT:'+(Get-Clipboard -Raw)}"`;
+  const r=await desk.childProcess.exec(cmd,{timeout:10000});
+  const out=(r.stdout||"").trim();
+  if(out.startsWith("IMG:")){const bytes=await desk.fs.readFile(out.slice(4).trim());pend.push({blob:new Blob([bytes],{type:"image/png"}),note:""})}
+  else if(/^TXT:\s*https?:\/\//.test(out))pend.push({link:out.slice(4).trim().split(/\s+/)[0],note:""});
+  else throw new Error("no image or link on the clipboard"+(r.stderr?" ("+r.stderr.slice(0,160)+")":""));
+  renderCards();const ms=Math.round(performance.now()-t0);markD("clip",true,`read the clipboard in ${ms} ms`);dmsg(`Added from the clipboard (${ms} ms).`);
+ }catch(e){markD("clip",false,e.message||String(e));dmsg("Couldn't read the clipboard: "+(e.message||e))}
+ finally{busy=false}
+};
+
+/* results from earlier runs */
+function watchResults(){
+ db?.collection("spike").onSnapshot(s=>{s.docs.forEach(d=>{const x=d.data();if(!R[d.id])R[d.id]={ok:x.ok,detail:x.detail}});renderChecks()},()=>{});
+}
+
+/* ---------- start ---------- */
+renderRefs();
+Promise.all([claude.use("sample"),claude.use("downloads")]).then(([s,d])=>{sample=s;dl=d;if(!s)$("org-btn").disabled=true;if(!d)["md","png","json"].forEach(i=>$(i).disabled=true)});
+initStore().then(watchResults);
+initDesktop().catch(e=>$("env").textContent="Desktop: "+e.message);
+}
+</script>
+</body>
+</html>
