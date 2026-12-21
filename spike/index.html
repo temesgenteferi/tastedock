@@ -81,6 +81,15 @@ html.dock #fullui{display:none}
 .cd button{min-height:32px!important;padding:0!important;border:0;background:none;color:var(--mut);font-size:18px}
 .pf{display:flex;gap:6px;justify-content:space-between;align-items:center}
 #dmsg{font-size:12px;color:var(--mut);min-height:16px}
+#cards:empty{display:none}
+#recent{flex:1;overflow:auto;display:flex;flex-direction:column;gap:8px}
+#recent .rh{font-size:13px;color:var(--mut);display:flex;justify-content:space-between;gap:8px}
+#recent a{color:var(--ink)}
+#rgrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+#rgrid figure{margin:0;background:var(--card);border-radius:6px;overflow:hidden}
+#rgrid img{width:100%;aspect-ratio:4/3;object-fit:cover;object-position:top;display:block}
+#rgrid figcaption{font-size:11px;color:var(--mut);padding:4px 6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#rgrid figure.new{outline:2px solid var(--acc)}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
 </head>
@@ -92,6 +101,7 @@ html.dock #fullui{display:none}
     <div id="newrow" hidden><input id="newname" placeholder="Board name" aria-label="New board name"><button id="mk">Add</button></div>
     <div id="pz" tabindex="0">Press Ctrl+V to paste. Paste again to add more, or drop files here.</div>
     <div id="cards"></div>
+    <div id="recent"><p class="rh"><span>Saved to <b id="rb">Inbox</b> (<span id="rc">0</span>)</span><a id="openb" target="_blank" rel="noopener">Open board</a></p><div id="rgrid"></div></div>
     <div class="pf"><button id="clip">Paste last copied</button><button class="pri" id="saveall" disabled>Save</button></div>
     <p id="dmsg"></p>
   </div>
@@ -279,7 +289,7 @@ async function initStore(){
  if(!db){$("refs-h").textContent="Saved references (storage unavailable here)";return}
  const tm=setTimeout(()=>$("refs-h").textContent="Saved references (can't reach storage yet)",10000);
  db.collection("refs").orderBy("createdAt","desc").limit(200).onSnapshot(s=>{
-  refs=s.docs.map(d=>d.data());renderRefs();
+  refs=s.docs.map(d=>d.data());renderRefs();if(mode==="dock")renderRecent();
   if(!s.metadata.fromCache){clearTimeout(tm);
    const old=refs.filter(r=>r.createdAt<loadAt-5000);
    if(!persistDone&&old.length){persistDone=true;mark("persist",true,`${old.length} reference(s) saved earlier loaded from db; newest from ${new Date(old[0].createdAt).toLocaleString()}`)}
@@ -465,6 +475,16 @@ addEventListener("blur",()=>{if(mode!=="dock")return;setTimeout(()=>{if(expanded
 $("close").onclick=collapse;
 $("pz").onclick=()=>$("pz").focus();
 
+
+/* recently saved, shown in the panel */
+let lastSaved=0;
+function renderRecent(){
+ const bid=$("board").value||"inbox",name=$("board").selectedOptions[0]?.text||"Inbox";
+ const list=refs.filter(r=>(r.boardId||"")===bid);
+ $("rb").textContent=name;$("rc").textContent=list.length;$("openb").href=BOARD_URL;
+ $("rgrid").innerHTML=list.slice(0,9).map(r=>`<figure class="${lastSaved&&r.createdAt>=lastSaved?"new":""}">${r.assetId?`<img alt="" src="/_blob/${encodeURIComponent(r.assetId)}">`:""}<figcaption>${esc(r.note||r.link||"No note")}</figcaption></figure>`).join("")||`<p style="color:var(--mut);font-size:13px">Nothing saved here yet.</p>`;
+}
+
 /* boards */
 async function initBoards(){
  if(!db)db=await claude.use("db");
@@ -474,9 +494,10 @@ async function initBoards(){
   boards=s.docs.map(d=>d.data());const last=store.get("tb-board");
   $("board").innerHTML=boards.map(b=>`<option value="${esc(b.id)}"${b.id===last?" selected":""}>${esc(b.name)}</option>`).join("")||`<option value="inbox">Inbox</option>`;
   // no boards yet: the first save goes to an Inbox board, made on the fly
+  renderRecent();
  },e=>dmsg("Boards: "+e.code));
 }
-$("board").onchange=()=>store.set("tb-board",$("board").value);
+$("board").onchange=()=>{store.set("tb-board",$("board").value);renderRecent()};
 $("newb").onclick=()=>{$("newrow").hidden=!$("newrow").hidden;if(!$("newrow").hidden)$("newname").focus()};
 async function makeBoard(){
  const name=$("newname").value.trim();if(!name)return;
@@ -500,7 +521,7 @@ async function saveAll(){
    await db.collection("refs").doc(id).set({id,assetId,link:p.link||"",note:p.note.trim(),boardId:bid,createdAt:Date.now()});
   }
   markD("dock-batch",true,`${n} item(s) saved in ${Math.round(performance.now()-t0)} ms`);
-  pend.forEach(p=>p.u&&URL.revokeObjectURL(p.u));pend=[];renderCards();dmsg("Saved "+n+".");busy=false;collapse();
+  pend.forEach(p=>p.u&&URL.revokeObjectURL(p.u));pend=[];renderCards();lastSaved=Date.now()-(performance.now()-t0)-1000;renderRecent();dmsg(`Saved ${n} to ${$("board").selectedOptions[0]?.text||"Inbox"}.`);busy=false;$("pz").focus();
  }catch(e){markD("dock-batch",false,e.message||e.code);dmsg("Couldn't save: "+(e.message||e.code));busy=false;$("saveall").disabled=false}
 }
 $("saveall").onclick=saveAll;
