@@ -1,0 +1,6 @@
+// Fake pastes and pictures for testing in the local bench only.
+window.wait=ms=>new Promise(r=>setTimeout(r,ms));
+window.pic=async i=>{const S=[['#e4552f','#f5e9dc','#1c1b22'],['#f1f1ec','#1d3fbb','#1d3fbb'],['#17352d','#d7f27b','#ffffff'],['#f3b6c6','#8d1f3f','#8d1f3f'],['#f6c453','#2b5d7d','#14364b'],['#e9e6f7','#5b48c9','#121116']][i%6];const c=document.createElement('canvas');c.width=1900;c.height=[1400,1200,1000,1500,1300,1100][i%6];const x=c.getContext('2d');x.fillStyle=S[0];x.fillRect(0,0,c.width,c.height);x.fillStyle=S[1];x.beginPath();x.arc(1100,600,480,0,7);x.fill();x.fillStyle=S[2];x.fillRect(150,150,420,560);return new File([await new Promise(r=>c.toBlob(r,'image/png'))],'p.png',{type:'image/png'})};
+window.pasteIt=(files,text)=>{const d=new DataTransfer();(files||[]).forEach(f=>d.items.add(f));if(text)d.setData('text/plain',text);const e=new ClipboardEvent('paste',{clipboardData:d,bubbles:true,cancelable:true});(document.activeElement||document.body).dispatchEvent(e)};
+window.note=(i,t)=>{const a=document.querySelectorAll('[data-n]')[i];a.value=t;a.dispatchEvent(new Event('input',{bubbles:true}))};
+window.enter=el=>el.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true,cancelable:true}));
